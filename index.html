@@ -1311,7 +1311,9 @@ body:not(.admin-on) .viewbadge{display:none}
     var base = (it.code ? it.code + '_' : '') + safeName(it.name || 'item');
     var files = [], fail = 0, done = 0;
     var chain = Promise.resolve();
-    it.photos.forEach(function(u, n){
+    // 下載順序：最後一張排第一，其餘照原順序往後移（1,2,3,4 → 4,1,2,3）
+    var order = it.photos.length > 1 ? it.photos.slice(-1).concat(it.photos.slice(0, -1)) : it.photos.slice();
+    order.forEach(function(u, n){
       chain = chain.then(function(){
         return fetch(u, { mode:'cors' }).then(function(r){
           if(!r.ok) throw new Error(r.status);
