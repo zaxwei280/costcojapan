@@ -373,7 +373,7 @@ body:not(.admin-on) .viewbadge{display:none}
       <select id="fStatus"><option value="">上架</option><option value="暫時缺貨">暫時缺貨</option><option value="下架">下架（一般訪客看不到）</option></select>
     </div>
     <label class="switch inform optfld" id="fNewBox">
-      <div><b>新品</b><small>開啟後首頁縮圖會顯示「新品」標籤</small></div>
+      <div><b>新品</b><small id="fNewHint">開啟後首頁縮圖會顯示「新品」標籤</small></div>
       <span class="tg"><input type="checkbox" id="fNew"><span></span></span>
     </label>
     <div class="newcat" id="newCatBox" hidden>
@@ -464,7 +464,7 @@ body:not(.admin-on) .viewbadge{display:none}
 
 <script>
 (function(){
-  var CACHE_KEY = 'costco_photo_cache_v4';
+  var CACHE_KEY = 'costco_photo_cache_v5';
   var CACHE_TTL = 10 * 60 * 1000; // 10 分鐘
   var MAX_SIDE = 1600, JPEG_Q = 0.82;
 
@@ -593,6 +593,18 @@ body:not(.admin-on) .viewbadge{display:none}
     return '<span class="meta">未填價錢</span>';
   }
   // 依特價期間判斷目前是否特價（saleRaw 保留 Notion 原始特價）
+  // 新品：打開後 14 天自動失效（isNewRaw 保留 Notion 原始勾選）
+  var NEW_DAYS = 14;
+  function addDays(d, n){
+    var t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() + n);
+    var p = function(x){ return (x < 10 ? '0' : '') + x; };
+    return t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate());
+  }
+  function newEnd(i){ return i.newDate ? addDays(i.newDate, NEW_DAYS - 1) : ''; }
+  function applyNew(i){
+    if(!('isNewRaw' in i)) i.isNewRaw = i.isNew;
+    i.isNew = !!i.isNewRaw && (!i.newDate || today() <= newEnd(i));
+  }
   function applySale(i){
     if(!('saleRaw' in i)) i.saleRaw = i.sale;
     var t = today();
@@ -603,6 +615,7 @@ body:not(.admin-on) .viewbadge{display:none}
   function md(d){ return d ? d.slice(5).replace('-', '/') : ''; }
   function render(){
     items.forEach(applySale);
+    items.forEach(applyNew);
     renderChips();
     var list = filtered();
     var photoCount = items.reduce(function(n,i){ return n + i.photos.length; }, 0);
@@ -708,6 +721,7 @@ body:not(.admin-on) .viewbadge{display:none}
         : it.saleState === 'future' ? '尚未開始（' + yen(it.saleRaw) + '）' : '—'],
       ['特價期間', it.saleStart || it.saleEnd ? (it.saleStart || '').replace(/-/g,'/') + ' ～ ' + (it.saleEnd ? it.saleEnd.replace(/-/g,'/') : '不限') +
         (it.saleState === 'on' && it.saleEnd ? '（剩 ' + daysLeft(it.saleEnd) + ' 天）' : '') : ''],
+      ['新品期間', it.isNew && it.newDate ? it.newDate.replace(/-/g,'/') + ' ～ ' + newEnd(it).replace(/-/g,'/') : ''],
       ['更新日期', it.date ? it.date.replace(/-/g,'/') : '']
     ]);
     if(it.sale!=null && it.price!=null && it.price > it.sale) rows.push(['折扣', '−' + yen(it.price - it.sale)]);
@@ -781,6 +795,7 @@ body:not(.admin-on) .viewbadge{display:none}
     $('fStatusBox').hidden = !has.status;
     $('fStatus').value = it ? (it.status === '上架' ? '' : (it.status || '')) : '';
     $('fNew').checked = !!(it && it.isNew);
+    updateNewHint();
     $('fWeight').value = it && it.weight != null ? it.weight : '';
     $('fTags').value = it && it.tags ? it.tags.join(', ') : '';
     $('fDesc').value = it ? (it.desc || '') : '';
@@ -815,6 +830,13 @@ body:not(.admin-on) .viewbadge{display:none}
     var all = tagOptions.slice();
     items.forEach(function(i){ (i.tags || []).forEach(function(t){ if(all.indexOf(t) < 0) all.push(t); }); });
     $('fTagPick').innerHTML = all.map(function(t){ return '<button type="button" data-tag="'+esc(t)+'" class="'+(cur.indexOf(t)>=0?'on':'')+'">'+esc(t)+'</button>'; }).join('');
+  }
+  function updateNewHint(){
+    var h = $('fNewHint');
+    if(!has.newDate){ h.textContent = '開啟後首頁縮圖會顯示「新品」標籤'; return; }
+    if(!$('fNew').checked){ h.textContent = '開啟後 14 天內顯示「新品」標籤，之後自動取消'; return; }
+    var start = (editing && editing.isNew && editing.newDate) ? editing.newDate : today();
+    h.textContent = '新品標籤顯示到 ' + addDays(start, NEW_DAYS - 1).replace(/-/g, '/') + '，之後自動取消';
   }
   function daysLeft(end){
     var a = new Date(today() + 'T00:00:00'), b = new Date(end + 'T00:00:00');
@@ -874,6 +896,11 @@ body:not(.admin-on) .viewbadge{display:none}
     if(has.desc) data.desc = $('fDesc').value.trim();
     if(has.weight) data.weight = $('fWeight').value.trim();
     if(has.isNew) data.isNew = $('fNew').checked;
+    if(has.isNew && has.newDate){
+      // 原本就是有效新品而且有日期 → 保留原日期；新打開（或原本已過期）→ 從今天開始算 14 天
+      if(!data.isNew) data.newDate = '';
+      else data.newDate = (editing && editing.isNew && editing.newDate) ? editing.newDate : today();
+    }
     if(has.status) data.status = $('fStatus').value || '上架';
     if(data.saleEnd && !data.saleStart){ data.saleStart = today(); $('fSaleStart').value = data.saleStart; }
     if(data.saleStart && data.saleEnd && data.saleEnd < data.saleStart){ toast('特價結束日不能早於開始日'); $('fSaleEnd').focus(); return; }
@@ -1034,6 +1061,7 @@ body:not(.admin-on) .viewbadge{display:none}
   });
   $('fFile').addEventListener('change', function(){ addFiles(this.files); });
   $('fSave').addEventListener('click', save);
+  $('fNew').addEventListener('change', updateNewHint);
   $('fTags').addEventListener('input', renderTagPick);
   $('fTagPick').addEventListener('click', function(e){
     var b = e.target.closest('[data-tag]'); if(!b) return;
@@ -1748,7 +1776,7 @@ body:not(.admin-on) .viewbadge{display:none}
         .sort(function(a, b){ return (a.saleEnd || '9999-99-99').localeCompare(b.saleEnd || '9999-99-99') || a.name.localeCompare(b.name, 'ja'); });
     }
     return ok.filter(function(i){ return i.isNew; })
-      .sort(function(a, b){ return b.edited.localeCompare(a.edited); });
+      .sort(function(a, b){ return (b.newDate || '').localeCompare(a.newDate || '') || b.edited.localeCompare(a.edited); });
   }
   function loadSquare(u){
     return new Promise(function(resolve){
