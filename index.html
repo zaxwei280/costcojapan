@@ -733,8 +733,6 @@ body:not(.admin-on) .viewbadge{display:none}
         { cls:'sale', sub: it.saleEnd ? '剩 ' + daysLeft(it.saleEnd) + ' 天' : '' });
     } else {
       bk('現場價錢', it.price != null ? yen(it.price) : '', { cls:'price', full:true });
-      if(it.saleState === 'ended') bk('特價', '已結束（原特價 ' + yen(it.saleRaw) + '）', { full:true });
-      if(it.saleState === 'future') bk('特價', md(it.saleStart) + ' 開始（' + yen(it.saleRaw) + '）', { cls:'sale', full:true });
     }
     bk('商品編號', it.code, { copy:true });
     bk('分類', it.cat);
