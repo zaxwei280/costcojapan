@@ -238,6 +238,17 @@ body:not(.admin-on) .viewbadge{display:none}
 .row span:first-child{color:var(--sub);flex:none}
 .row span:last-child{text-align:right;word-break:break-all}
 .copy{color:var(--blue);text-decoration:underline dotted}
+.bricks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.bricks[hidden]{display:none}
+.bk{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:10px 12px 11px;min-width:0}
+.bk.full{grid-column:1/-1}
+.bk .l{font-size:12px;color:var(--sub);margin-bottom:3px}
+.bk .v{font-size:16px;font-weight:600;line-height:1.35;word-break:break-all}
+.bk .s{font-size:12px;margin-top:3px;color:var(--sub)}
+.bk.price .v{font-size:24px;font-weight:800}
+.bk.sale{background:#f7eeec}.bk.sale .l,.bk.sale .s{color:var(--rose-d)}
+.bk.sale .v{color:var(--rose-d)}.bk.sale.big .v{font-size:24px;font-weight:800}
+.bk.new{background:#eef1f4}.bk.new .l{color:#6f8294}.bk.new .v{color:#4f5f6c}
 .btns{display:flex;gap:10px;margin-top:16px}
 .btn{flex:1;border:0;border-radius:14px;padding:13px;font-weight:600;background:var(--main);color:#fff}
 .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
@@ -339,7 +350,7 @@ body:not(.admin-on) .viewbadge{display:none}
     <div class="dots" id="dDots"></div>
     <div class="dtags" id="dTags"></div>
     <div class="dtabs" id="dTabs"></div>
-    <div class="dl" id="dList"></div>
+    <div class="bricks" id="dList"></div>
     <div class="dpane" id="dPane" hidden></div>
     <div class="dcart" id="dCart">
       <div class="qty" id="dQty"><button type="button" data-q="-1">－</button><input class="qtyin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="1" aria-label="數量"><button type="button" data-q="1">＋</button></div>
@@ -711,23 +722,36 @@ body:not(.admin-on) .viewbadge{display:none}
     $('dDlAll').hidden = !it.photos.length;
     $('dDlAll').textContent = '⬇ 下載全部照片（' + it.photos.length + ' 張）';
     $('dDots').textContent = it.photos.length > 1 ? '左右滑動查看 ' + it.photos.length + ' 張照片' : '';
-    var rows = [
-      ['商品編號', it.code, true], ['分類', it.cat], ['條碼', it.barcode, true]
-    ].concat(has.weight ? [['重量', it.weight != null ? kg(it.weight) : '']] : []).concat([
-     
-      ['現場價錢', yen(it.price)],
-      ['現場特價', it.saleState === 'on' ? yen(it.sale)
-        : it.saleState === 'ended' ? '已結束（原特價 ' + yen(it.saleRaw) + '）'
-        : it.saleState === 'future' ? '尚未開始（' + yen(it.saleRaw) + '）' : '—'],
-      ['特價期間', it.saleStart || it.saleEnd ? (it.saleStart || '').replace(/-/g,'/') + ' ～ ' + (it.saleEnd ? it.saleEnd.replace(/-/g,'/') : '不限') +
-        (it.saleState === 'on' && it.saleEnd ? '（剩 ' + daysLeft(it.saleEnd) + ' 天）' : '') : ''],
-      ['新品期間', it.isNew && it.newDate ? it.newDate.replace(/-/g,'/') + ' ～ ' + newEnd(it).replace(/-/g,'/') : ''],
-      ['更新日期', it.date ? it.date.replace(/-/g,'/') : '']
-    ]);
-    if(it.sale!=null && it.price!=null && it.price > it.sale) rows.push(['折扣', '−' + yen(it.price - it.sale)]);
-    $('dList').innerHTML = rows.map(function(r){
-      var v = r[1] || '—';
-      return '<div class="row"><span>'+r[0]+'</span><span'+(r[2] && r[1] ? ' class="copy" data-copy="'+esc(r[1])+'"' : '')+'>'+esc(v)+'</span></div>';
+    // 磚塊排版：沒填的不顯示；特價／新品變色；落單的磚塊自動拉成整排
+    var bks = [], dd = function(d){ return d.replace(/-/g, '/'); };
+    function bk(label, val, opt){ opt = opt || {}; if(val === '' || val == null) return; bks.push({ l:label, v:String(val), o:opt }); }
+    if(it.saleState === 'on'){
+      var sub = it.price != null ? '原價 ' + yen(it.price) + (it.price > it.sale ? '・省 ' + yen(it.price - it.sale) : '') : '';
+      var hasPeriod = !!(it.saleStart || it.saleEnd);
+      bk('現場特價', yen(it.sale), { cls:'sale big', sub:sub, full:!hasPeriod });
+      if(hasPeriod) bk('特價期間', md(it.saleStart || today()) + ' ～ ' + (it.saleEnd ? md(it.saleEnd) : '不限'),
+        { cls:'sale', sub: it.saleEnd ? '剩 ' + daysLeft(it.saleEnd) + ' 天' : '' });
+    } else {
+      bk('現場價錢', it.price != null ? yen(it.price) : '', { cls:'price', full:true });
+      if(it.saleState === 'ended') bk('特價', '已結束（原特價 ' + yen(it.saleRaw) + '）', { full:true });
+      if(it.saleState === 'future') bk('特價', md(it.saleStart) + ' 開始（' + yen(it.saleRaw) + '）', { cls:'sale', full:true });
+    }
+    bk('商品編號', it.code, { copy:true });
+    bk('分類', it.cat);
+    bk('條碼', it.barcode, { copy:true });
+    if(has.weight) bk('重量', it.weight != null ? kg(it.weight) : '');
+    if(it.isNew && it.newDate) bk('新品期間', md(it.newDate) + ' ～ ' + md(newEnd(it)), { cls:'new' });
+    bk('更新日期', it.date ? dd(it.date) : '');
+    // 半寬磚塊兩兩配對，配不到的改成整排
+    for(var bi = 0; bi < bks.length; bi++){
+      if(bks[bi].o.full) continue;
+      if(bi + 1 < bks.length && !bks[bi + 1].o.full){ bi++; continue; }
+      bks[bi].o.full = true;
+    }
+    $('dList').innerHTML = bks.map(function(x){
+      return '<div class="bk' + (x.o.cls ? ' ' + x.o.cls : '') + (x.o.full ? ' full' : '') + '"><div class="l">' + x.l + '</div>' +
+        '<div class="v' + (x.o.copy ? ' copy" data-copy="' + esc(x.v) : '') + '">' + esc(x.v) + '</div>' +
+        (x.o.sub ? '<div class="s">' + esc(x.o.sub) + '</div>' : '') + '</div>';
     }).join('');
     renderStatus(it);
     renderDetailCart(it);
