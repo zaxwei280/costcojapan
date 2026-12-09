@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#8a9a8b">
 <title>好市多商品照片</title>
@@ -13,6 +13,7 @@
   --blue:#8e9fae; --sand:#d8c9b2; --shadow:0 2px 10px rgba(60,55,50,.07);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation}
 html,body{margin:0;background:var(--bg);color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","PingFang TC","Noto Sans TC",sans-serif;font-size:15px}
 button,input,select{font:inherit;color:inherit}
@@ -22,14 +23,14 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:calc(env(sa
 .top h1 small{display:block;font-size:12px;color:var(--sub);font-weight:400;margin-top:2px}
 .iconbtn{border:0;background:var(--card);width:38px;height:38px;border-radius:12px;box-shadow:var(--shadow);font-size:17px}
 .search{margin-top:10px;display:flex;gap:8px}
-.search input{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;outline:none}
+.search input{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;outline:none;font-size:16px}
 .search input:focus{border-color:var(--main)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 13px;font-size:13px;color:var(--sub)}
 .chip.on{background:var(--main);border-color:var(--main);color:#fff}
 .bar{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--sub);padding:2px 2px 0}
-.bar select{border:0;background:transparent;color:var(--sub);font-size:12px}
+.bar select{border:0;background:transparent;color:var(--sub);font-size:16px;transform:scale(.78);transform-origin:right center}
 main{padding:6px 16px calc(env(safe-area-inset-bottom) + 96px)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
 .item{position:relative;background:var(--card);border-radius:16px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer;display:flex;flex-direction:column}
@@ -178,7 +179,7 @@ body:not(.admin-on) .admin-only{display:none!important}
 .cnotes span{font-size:11px;border-radius:6px;padding:1px 6px}
 .cn-sale{background:#f5ebe9;color:var(--rose-d)}.cn-chg{background:#f1ebe0;color:#8a6a2a}.cn-oos{background:#e7e4e1;color:#6b6560}
 .cbot{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
-.cbot .qty button{width:34px;height:36px;font-size:18px}.cbot .qty .qtyin{width:38px;font-size:15px}
+.cbot .qty button{width:34px;height:36px;font-size:18px}.cbot .qty .qtyin{width:38px;font-size:16px}
 .csub{font-weight:700;font-size:15px}
 .crm{position:absolute;top:6px;right:6px;border:0;background:transparent;color:var(--sub);font-size:13px;width:26px;height:26px;padding:0}
 .cempty{text-align:center;color:var(--sub);padding:50px 10px;line-height:2}
@@ -473,6 +474,17 @@ body:not(.admin-on) .viewbadge{display:none}
 </div>
 <div class="toast" id="toast"></div>
 
+<script>
+// 禁止縮放：兩指縮放、雙擊放大（iPhone Safari 會忽略 user-scalable，所以另外擋）
+(function(){
+  var stop = function(e){ e.preventDefault(); };
+  document.addEventListener('gesturestart', stop, { passive:false });
+  document.addEventListener('gesturechange', stop, { passive:false });
+  document.addEventListener('gestureend', stop, { passive:false });
+  document.addEventListener('touchmove', function(e){ if(e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive:false });
+  // 雙擊放大由 CSS 的 touch-action:manipulation 關掉，不攔截點擊，連點 ＋ 才不會漏算
+})();
+</script>
 <script>
 (function(){
   var CACHE_KEY = 'costco_photo_cache_v5';
