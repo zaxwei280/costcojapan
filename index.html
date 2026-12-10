@@ -50,6 +50,8 @@ main{padding:6px 16px calc(env(safe-area-inset-bottom) + 96px)}
 .stbar button.on[data-st="下架"]{background:#6b6560;color:#fff;font-weight:700}
 .stbar[hidden],.stnote[hidden],.dtabs[hidden]{display:none}
 .stbar{margin-top:4px}
+.stbar.fst{margin:0}
+.stbar.fst button{padding:10px 4px;font-size:14px}
 .stnote{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f1ebe0;color:var(--ink);font-size:13px;text-align:center}
 .stnote.off{background:#e7e4e1;color:#6b6560}
 .newbadge{background:var(--blue);color:#fff;font-size:11px;font-weight:700;border-radius:8px;padding:2px 7px;letter-spacing:1px}
@@ -382,7 +384,8 @@ body:not(.admin-on) .viewbadge{display:none}
       <div class="fld"><label>分類</label><select id="fCat"></select></div>
     </div>
     <div class="fld optfld" id="fStatusBox"><label>狀態</label>
-      <select id="fStatus"><option value="">上架</option><option value="暫時缺貨">暫時缺貨</option><option value="下架">下架（一般訪客看不到）</option></select>
+      <div class="stbar fst" id="fStatus" data-v=""><button type="button" data-st="">上架</button><button type="button" data-st="暫時缺貨">暫時缺貨</button><button type="button" data-st="下架">下架</button></div>
+      <div class="hint" id="fStatusHint"></div>
     </div>
     <label class="switch inform optfld" id="fNewBox">
       <div><b>新品</b><small id="fNewHint">開啟後首頁縮圖會顯示「新品」標籤</small></div>
@@ -828,7 +831,7 @@ body:not(.admin-on) .viewbadge{display:none}
     $('fWeightBox').hidden = !has.weight;
     $('fNewBox').hidden = !has.isNew;
     $('fStatusBox').hidden = !has.status;
-    $('fStatus').value = it ? (it.status === '上架' ? '' : (it.status || '')) : '';
+    setFormStatus(it ? (it.status === '上架' ? '' : (it.status || '')) : '');
     $('fNew').checked = !!(it && it.isNew);
     updateNewHint();
     $('fWeight').value = it && it.weight != null ? it.weight : '';
@@ -936,7 +939,7 @@ body:not(.admin-on) .viewbadge{display:none}
       if(!data.isNew) data.newDate = '';
       else data.newDate = (editing && editing.isNew && editing.newDate) ? editing.newDate : today();
     }
-    if(has.status) data.status = $('fStatus').value || '上架';
+    if(has.status) data.status = $('fStatus').getAttribute('data-v') || '上架';
     if(data.saleEnd && !data.saleStart){ data.saleStart = today(); $('fSaleStart').value = data.saleStart; }
     if(data.saleStart && data.saleEnd && data.saleEnd < data.saleStart){ toast('特價結束日不能早於開始日'); $('fSaleEnd').focus(); return; }
     var localDup = localDupItem(data.code);
@@ -1096,6 +1099,12 @@ body:not(.admin-on) .viewbadge{display:none}
   });
   $('fFile').addEventListener('change', function(){ addFiles(this.files); });
   $('fSave').addEventListener('click', save);
+  function setFormStatus(v){
+    $('fStatus').setAttribute('data-v', v);
+    Array.prototype.forEach.call($('fStatus').querySelectorAll('button'), function(b){ b.classList.toggle('on', b.getAttribute('data-st') === v); });
+    $('fStatusHint').textContent = v === '下架' ? '下架後一般訪客看不到這個商品' : v === '暫時缺貨' ? '商品照樣顯示，但標示暫時缺貨、不能加入購物車' : '';
+  }
+  $('fStatus').addEventListener('click', function(e){ var b = e.target.closest('[data-st]'); if(b) setFormStatus(b.getAttribute('data-st')); });
   $('fNew').addEventListener('change', updateNewHint);
   $('fTags').addEventListener('input', renderTagPick);
   $('fTagPick').addEventListener('click', function(e){
