@@ -278,9 +278,13 @@ body:not(.admin-on) .viewbadge{display:none}
 .loading.show{display:flex}
 .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--main);border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-.viewer{position:fixed;inset:0;z-index:70;background:#111;display:none;align-items:center;justify-content:center}
+.viewer{position:fixed;inset:0;z-index:70;background:#111;display:none;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
 .viewer.show{display:flex}
-.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:0 0;will-change:transform;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+.vclose{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:14px;z-index:2;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.55);color:#fff;font-size:20px}
+.vhint{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 16px);text-align:center;color:#fff;font-size:12px;pointer-events:none;transition:opacity .3s;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.vzoom{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 14px);right:14px;z-index:2;background:rgba(0,0,0,.55);color:#fff;font-size:12px;border-radius:10px;padding:4px 9px;pointer-events:none}
+.vzoom[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -420,7 +424,7 @@ body:not(.admin-on) .viewbadge{display:none}
   </div>
 </div>
 
-<div class="viewer" id="viewer"><img id="vImg" alt=""></div>
+<div class="viewer" id="viewer"><img id="vImg" alt="" draggable="false"><button class="vclose" id="vClose" aria-label="關閉">✕</button><div class="vhint" id="vHint">兩指縮放・點兩下放大</div><div class="vzoom" id="vZoom" hidden></div></div>
 <div class="cardview" id="cardView">
   <div class="cv-img"><img id="cardImg" alt="商品小卡"></div>
   <div class="cv-pages" id="cardPages"></div>
@@ -1082,9 +1086,118 @@ body:not(.admin-on) .viewbadge{display:none}
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function(){ toast('已複製 ' + v); }, function(){ toast(v); });
   });
   $('dGallery').addEventListener('click', function(e){
-    if(e.target.tagName === 'IMG'){ $('vImg').src = e.target.getAttribute('data-full') || e.target.src; $('viewer').classList.add('show'); }
+    if(e.target.tagName === 'IMG') openViewer(e.target.getAttribute('data-full') || e.target.src);
   });
-  $('viewer').addEventListener('click', function(){ $('viewer').classList.remove('show'); });
+  // ===== 看大圖：可縮放（整個網頁固定不縮放，只有這裡可以）=====
+  var vz = { s:1, x:0, y:0 }, VMAX = 5;
+  function vApply(anim){
+    var img = $('vImg');
+    img.style.transition = anim ? 'transform .2s ease' : 'none';
+    img.style.transform = 'translate(' + vz.x + 'px,' + vz.y + 'px) scale(' + vz.s + ')';
+    $('vZoom').hidden = vz.s <= 1.01;
+    $('vZoom').textContent = Math.round(vz.s * 10) / 10 + '×';
+  }
+  // 讓圖片不要被拖到畫面外
+  function vClamp(){
+    var img = $('vImg'), vw = $('viewer').clientWidth, vh = $('viewer').clientHeight;
+    var w = img.offsetWidth * vz.s, h = img.offsetHeight * vz.s, bx = img.offsetLeft, by = img.offsetTop;
+    if(w <= vw) vz.x = (vw - w) / 2 - bx; else vz.x = Math.min(-bx, Math.max(vw - w - bx, vz.x));
+    if(h <= vh) vz.y = (vh - h) / 2 - by; else vz.y = Math.min(-by, Math.max(vh - h - by, vz.y));
+  }
+  function vReset(anim){ vz = { s:1, x:0, y:0 }; vApply(anim); }
+  // 以畫面上的 (cx,cy) 為中心縮放到 ns 倍
+  function vZoomAt(ns, cx, cy, anim){
+    var img = $('vImg'), r = $('viewer').getBoundingClientRect();
+    ns = Math.max(1, Math.min(VMAX, ns));
+    var px = cx - r.left - img.offsetLeft, py = cy - r.top - img.offsetTop;
+    vz.x = px - (px - vz.x) * ns / vz.s;
+    vz.y = py - (py - vz.y) * ns / vz.s;
+    vz.s = ns;
+    if(ns <= 1){ vz.x = 0; vz.y = 0; } else vClamp();
+    vApply(anim);
+  }
+  function openViewer(src){
+    $('vImg').src = src; vReset(false);
+    $('viewer').classList.add('show');
+    $('vHint').style.opacity = '1';
+    clearTimeout(openViewer.t); openViewer.t = setTimeout(function(){ $('vHint').style.opacity = '0'; }, 2500);
+  }
+  function closeViewer(){ $('viewer').classList.remove('show'); vReset(false); }
+  $('vClose').addEventListener('click', function(e){ e.stopPropagation(); closeViewer(); });
+
+  (function(){
+    var v = $('viewer'), t0 = null, moved = false, lastTap = 0, tapTimer = null;
+    function dist(a, b){ return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
+    function mid(a, b){ return { x:(a.clientX + b.clientX) / 2, y:(a.clientY + b.clientY) / 2 }; }
+    v.addEventListener('touchstart', function(e){
+      if(e.target.closest('.vclose')) return;
+      e.preventDefault();
+      var T = e.touches;
+      if(T.length === 2){ t0 = { mode:'pinch', d:dist(T[0], T[1]), s:vz.s, m:mid(T[0], T[1]), x:vz.x, y:vz.y }; moved = true; }
+      else if(T.length === 1){ t0 = { mode:'pan', sx:T[0].clientX, sy:T[0].clientY, x:vz.x, y:vz.y }; moved = false; }
+    }, { passive:false });
+    v.addEventListener('touchmove', function(e){
+      if(!t0) return;
+      e.preventDefault();
+      var T = e.touches;
+      if(t0.mode === 'pinch' && T.length >= 2){
+        var m = mid(T[0], T[1]), ns = Math.max(1, Math.min(VMAX, t0.s * dist(T[0], T[1]) / t0.d));
+        var img = $('vImg'), r = v.getBoundingClientRect();
+        var px = t0.m.x - r.left - img.offsetLeft, py = t0.m.y - r.top - img.offsetTop;
+        vz.s = ns;
+        vz.x = px - (px - t0.x) * ns / t0.s + (m.x - t0.m.x);
+        vz.y = py - (py - t0.y) * ns / t0.s + (m.y - t0.m.y);
+        vApply(false);
+      } else if(t0.mode === 'pan' && T.length === 1){
+        var dx = T[0].clientX - t0.sx, dy = T[0].clientY - t0.sy;
+        if(Math.abs(dx) + Math.abs(dy) > 8) moved = true;
+        if(vz.s > 1){ vz.x = t0.x + dx; vz.y = t0.y + dy; vApply(false); }
+      }
+    }, { passive:false });
+    v.addEventListener('touchend', function(e){
+      if(e.target.closest('.vclose')) return;
+      e.preventDefault();
+      if(e.touches.length === 1){ // 兩指放開剩一指 → 改成拖曳
+        t0 = { mode:'pan', sx:e.touches[0].clientX, sy:e.touches[0].clientY, x:vz.x, y:vz.y }; return;
+      }
+      if(e.touches.length) return;
+      var wasPinch = t0 && t0.mode === 'pinch';
+      t0 = null;
+      if(vz.s <= 1.02){ vReset(true); } else { vClamp(); vApply(true); }
+      if(moved || wasPinch) return;
+      // 點一下：關閉（放大中則不關）；點兩下：放大／還原
+      var now = Date.now(), c = e.changedTouches[0];
+      if(now - lastTap < 300){
+        clearTimeout(tapTimer); lastTap = 0;
+        if(vz.s > 1) vReset(true); else vZoomAt(2.5, c.clientX, c.clientY, true);
+      } else {
+        lastTap = now;
+        tapTimer = setTimeout(function(){ if(vz.s <= 1) closeViewer(); }, 300);
+      }
+    }, { passive:false });
+    // 電腦：滾輪縮放、拖曳、點兩下放大、點一下關閉
+    v.addEventListener('wheel', function(e){
+      e.preventDefault();
+      vZoomAt(vz.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY, false);
+    }, { passive:false });
+    var md = null, mMoved = false;
+    v.addEventListener('mousedown', function(e){ if(e.target.closest('.vclose')) return; md = { sx:e.clientX, sy:e.clientY, x:vz.x, y:vz.y }; mMoved = false; });
+    window.addEventListener('mousemove', function(e){
+      if(!md) return;
+      var dx = e.clientX - md.sx, dy = e.clientY - md.sy;
+      if(Math.abs(dx) + Math.abs(dy) > 4) mMoved = true;
+      if(vz.s > 1){ vz.x = md.x + dx; vz.y = md.y + dy; vApply(false); }
+    });
+    window.addEventListener('mouseup', function(){ if(md){ md = null; if(vz.s > 1){ vClamp(); vApply(true); } } });
+    v.addEventListener('dblclick', function(e){ if(vz.s > 1) vReset(true); else vZoomAt(2.5, e.clientX, e.clientY, true); });
+    v.addEventListener('click', function(e){
+      if(e.target.closest('.vclose') || mMoved) return;
+      if(e.detail > 1) return;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(function(){ if(vz.s <= 1) closeViewer(); }, 260);
+    });
+    document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && v.classList.contains('show')) closeViewer(); });
+  })();
   $('fPhotos').addEventListener('click', function(e){
     if(e.target.closest('#addPh')){ $('fFile').click(); return; }
     if(e.target.closest('#addUrl')){
